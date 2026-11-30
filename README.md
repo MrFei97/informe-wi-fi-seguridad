@@ -1,78 +1,165 @@
-# Informe de auditoria de Red Wi-Fi Insegura
+# Auditoría de seguridad en redes Wi-Fi públicas
 
-## Introducción.
+## 1. Introducción
 
-El objetivo de esta practica es analizar los riesgos de seguridad asociados al uso de redes Wi-Fi publicas, comprender las diferencias entre HTTP y HTTPS y explicar como una VPN puede contribuir a proteger la información transmitida
+El objetivo de esta práctica es analizar los riesgos de seguridad asociados al uso de redes Wi-Fi públicas, comprender las diferencias entre HTTP y HTTPS y estudiar cómo una VPN puede contribuir a proteger la información transmitida.
 
-Para realizar el análisis se utilizo una captura de trafico de red y se examino una solicitud HTTP hacia un sitio web sin cifrado.
+Para realizar el análisis se utilizó **Wireshark**, una herramienta de captura y análisis de tráfico de red. Se realizaron pruebas de navegación hacia un sitio web que permite conexiones HTTP sin cifrado, primero sin utilizar una VPN y posteriormente con Proton VPN.
 
-Sitio Analizado.
+El propósito fue observar qué información puede visualizarse en cada situación y comparar el comportamiento del tráfico de red.
 
-	http://neverssl.com
-	Host: neverssl.com
-	Protocolo: HTTP
-	Método HTTP: GET
-	Recuso Solicitado: /
-	Respuesta del servidor: 200 OK
+## 2. Herramientas utilizadas
 
-El sitio fue seleccionado porque permite realizar conexiones HTTP sin redirigir automáticamente al usuario hacia HTTPS.
+- **Wireshark:** captura y análisis de paquetes de red.
+- **Proton VPN:** servicio VPN utilizado durante la segunda parte de la práctica.
+- **WireGuard:** protocolo VPN seleccionado para realizar una captura adicional.
+- **NeverSSL:** sitio web utilizado para generar tráfico HTTP sin cifrado.
 
-# Evidencia observada
+Sitio analizado: http://neverssl.com
 
-Durante el análisis de tráfico se identificaron los siguientes elementos:
+## 3. Primera prueba: conexión sin VPN
 
-	Elemento	Resultado
+Se inició una captura de tráfico en la interfaz Ethernet de la máquina virtual, manteniendo la VPN desactivada.
 
-	Método		GET
+Luego se accedió a `http://neverssl.com` y se utilizó el filtro `http` en Wireshark para identificar las solicitudes realizadas.
 
-	Host		neverssl.com
+Se encontró una solicitud HTTP con los siguientes datos:
 
-	URI		/
+| Elemento | Resultado observado |
+|---|---|
+| Host | neverssl.com |
+| Protocolo | HTTP |
+| Método HTTP | GET |
+| Recurso solicitado | / |
+| Respuesta del servidor | HTTP 200 OK |
 
-	Protocolo	HTTP
+Mediante la función **Follow a TCP Stream** fue posible observar la comunicación en texto legible.
 
-	Respuesta	200 OK
+También se identificaron encabezados HTTP adicionales, entre ellos:
 
-También es posible observar información adicional en los encabezados HTTP, como el User-Agent, que identifica el navegador utilizado, y otros datos asociados a la solicitud.
+- `Host`: identifica el servidor solicitado.
+- `User-Agent`: proporciona información sobre el navegador utilizado.
+- `Accept`: indica los tipos de contenido que acepta el navegador.
+- `Accept-Encoding`: indica los métodos de compresión admitidos.
+- `Accept-Language`: indica los idiomas preferidos.
+- `Connection`: proporciona información sobre la administración de la conexión.
 
-La comunicación HTTP no cifra el contenido de la solicitud, por lo que puede ser inspeccionada por terceros que tengan acceso al tráfico de red.
+La respuesta del servidor incluyó el estado `HTTP/1.1 200 OK`, que indica que la solicitud fue procesada correctamente.
 
-# Riesgos encontrados.
+**Resultado:** al no existir cifrado HTTPS, la solicitud y sus encabezados pudieron observarse directamente en la captura de red.
 
-	-La navegación mediante HTTP en una red Wi-Fi pública presenta distintos riesgos de seguridad:
+## 4. Segunda prueba: conexión con Proton VPN
 
-	-Intercepción de datos: Un atacante puede capturar paquetes de red y analizar información transmitida sin cifrado.
+Posteriormente se activó Proton VPN y se repitió el procedimiento de captura utilizando Wireshark.
 
-	-Ataques Man-in-the-Middle: Un atacante puede posicionarse entre el usuario y el destino de la comunicación para interceptar o modificar información.
+Durante esta prueba se analizaron dos interfaces de red:
 
-	-Exposición de información: Las direcciones solicitadas, encabezados y otros datos pueden quedar visibles.
+### 4.1. Interfaz ProTUN
 
-	-Manipulación del tráfico: Un atacante podría modificar respuestas o redirigir al usuario hacia sitios maliciosos.
+Al utilizar el filtro `http` sobre la interfaz ProTUN, se encontraron solicitudes HTTP.
 
-Es importante destacar que HTTPS reduce considerablemente estos riesgos al cifrar la comunicación entre el navegador y el servidor.
+Una de las solicitudes observadas fue:
 
-# ¿Cómo ayuda una VPN?
+| Elemento | Resultado observado |
+|---|---|
+| Host | neverssl.com |
+| Protocolo | HTTP |
+| Método HTTP | GET |
+| Recurso solicitado | /online |
 
-Una VPN protege la conexión mediante un túnel cifrado entre el dispositivo del usuario y el servidor VPN.
+Mediante **Follow a TCP Stream** también fue posible observar la solicitud y sus encabezados.
+
+Esto ocurre porque la interfaz virtual permite observar el tráfico interior antes de que sea encapsulado y cifrado para su transporte mediante la VPN.
+
+Por lo tanto, encontrar paquetes HTTP en ProTUN no significa que la VPN haya fallado.
+
+### 4.2. Interfaz Ethernet
+
+Con Proton VPN conectado, se realizó otra captura sobre Ethernet.
+
+Al aplicar el filtro `http`, no se encontraron solicitudes HTTP legibles en esta interfaz.
+
+Al retirar el filtro fue posible observar tráfico de red. Posteriormente, se seleccionó WireGuard como protocolo de conexión de Proton VPN y se identificaron paquetes UDP en la captura.
+
+WireGuard utiliza UDP como protocolo de transporte para establecer el túnel VPN.
+
+**Resultado:** en Ethernet se observó el tráfico exterior de la conexión VPN, sin poder identificar directamente las solicitudes HTTP interiores mediante el filtro utilizado.
+
+## 5. Comparación de resultados
+
+| Característica | Sin VPN | Con VPN |
+|---|---|---|
+| Interfaz analizada | Ethernet | ProTUN y Ethernet |
+| Solicitudes HTTP visibles | Sí | Sí en ProTUN |
+| Solicitudes HTTP visibles en Ethernet | Sí | No se encontraron |
+| Tráfico UDP del túnel WireGuard | No corresponde a esta prueba | Sí, observado |
+| Contenido HTTP directamente visible en Ethernet | Sí | No |
+
+La comparación permite observar cómo cambia la visibilidad del tráfico de red al utilizar una VPN.
+
+En la primera prueba, las solicitudes HTTP pudieron visualizarse directamente desde Ethernet.
+
+En la segunda prueba, las solicitudes continuaron siendo observables desde ProTUN, pero no desde Ethernet. Esto es coherente con el funcionamiento de una VPN: el tráfico interior se encapsula y cifra antes de ser transportado por la interfaz de red exterior.
+
+## 6. Riesgos encontrados al utilizar HTTP en redes Wi-Fi públicas
+
+La navegación mediante HTTP en una red Wi-Fi pública presenta distintos riesgos de seguridad:
+
+- **Intercepción de datos:** un atacante con acceso al tráfico de red podría capturar y analizar información transmitida sin cifrado.
+- **Ataques Man-in-the-Middle:** un atacante podría posicionarse entre el usuario y el destino de la comunicación para interceptar o modificar información.
+- **Exposición de información:** las direcciones solicitadas, los encabezados HTTP y otros datos pueden quedar visibles.
+- **Manipulación del tráfico:** un atacante podría modificar respuestas o intentar redirigir al usuario hacia sitios maliciosos.
+
+HTTPS reduce considerablemente estos riesgos porque cifra la comunicación entre el navegador y el servidor, protegiendo la confidencialidad e integridad de los datos transmitidos.
+
+## 7. ¿Cómo ayuda una VPN?
+
+Una VPN protege el tráfico de red mediante la creación de un túnel cifrado entre el dispositivo del usuario y el servidor VPN.
 
 Sus principales funciones son:
 
-	-Cifrado: La información transmitida dentro del túnel se convierte en datos ilegibles para terceros que intenten interceptarla.
+- **Cifrado:** transforma la información transmitida dentro del túnel en datos que no pueden interpretarse directamente sin las claves correspondientes.
+- **Encapsulamiento:** los paquetes originales se introducen dentro de otros paquetes para transportarlos mediante el túnel VPN.
+- **Túnel VPN:** establece una conexión protegida entre el dispositivo y el servidor VPN, evitando que otros usuarios de la red local puedan inspeccionar directamente el contenido interior.
+- **Privacidad:** oculta el tráfico original frente a otros dispositivos de la red local, aunque el proveedor VPN sigue siendo un intermediario de confianza.
 
-	-Encapsulamiento: Los paquetes originales se introducen dentro de otros paquetes para transportarlos mediante el túnel VPN.
+En esta práctica, al utilizar WireGuard, se observaron paquetes UDP en Ethernet. El tráfico HTTP interior dejó de ser directamente visible en esa interfaz porque estaba transportándose mediante el túnel VPN.
 
-	-Protección del tráfico: Reduce la posibilidad de que otros usuarios de la red pública puedan inspeccionar directamente la comunicación protegida.
+Es importante destacar que una VPN no convierte una conexión HTTP en HTTPS. El tráfico HTTP puede seguir siendo visible al llegar al servidor VPN o al salir del túnel si no utiliza cifrado HTTPS.
 
-	-Privacidad: Oculta el tráfico original frente a otros dispositivos de la red local, aunque el proveedor VPN sigue siendo un intermediario de confianza.
+Por lo tanto, una VPN complementa la seguridad de la conexión, pero no reemplaza HTTPS ni garantiza protección absoluta frente a todas las amenazas.
 
-Una VPN complementa la seguridad de la conexión, pero no reemplaza HTTPS ni garantiza protección absoluta frente a todas las amenazas.
+## 8. Las 3 reglas de oro para utilizar redes Wi-Fi públicas
 
+1. **Evitar operaciones sensibles:** no acceder a cuentas bancarias ni realizar operaciones importantes mediante redes públicas que no sean de confianza.
+2. **Utilizar conexiones seguras:** comprobar que los sitios web utilicen HTTPS y, cuando sea necesario, utilizar una VPN confiable.
+3. **Desconfiar de redes desconocidas:** verificar el nombre de la red con el establecimiento, evitar conectarse a puntos de acceso sospechosos y desactivar la conexión automática a redes públicas.
 
-# Las 3 Reglas de Oro para utilizar redes Wi-Fi públicas
+## 9. Conclusión
 
-	-Evitar operaciones sensibles: No acceder a cuentas bancarias ni realizar operaciones importantes mediante redes públicas que no sean de confianza.
+Mediante esta práctica fue posible comprobar cómo una comunicación HTTP sin cifrado puede ser inspeccionada utilizando herramientas de análisis de tráfico como Wireshark.
 
-	-Utilizar conexiones seguras: Comprobar que los sitios web utilicen HTTPS y, cuando sea necesario, utilizar una VPN confiable.
+La comparación entre las capturas realizadas sin VPN y con Proton VPN permitió observar las diferencias entre el tráfico interior y el tráfico exterior de una conexión protegida.
 
-	-Desconfiar de redes desconocidas: Verificar el nombre de la red con el establecimiento, evitar conectarse a puntos de acceso sospechosos y desactivar la conexión automática a redes públicas.
+También se pudo identificar el uso de UDP al utilizar WireGuard y comprender cómo el cifrado y el encapsulamiento contribuyen a proteger la información durante su transporte por redes públicas.
+
+Finalmente, se concluye que utilizar HTTPS y una VPN confiable, junto con hábitos seguros de navegación, permite reducir considerablemente los riesgos asociados al uso de redes Wi-Fi públicas.
+
+## 10. Evidencias
+
+### Prueba sin VPN
+
+Capturas de tráfico realizada con la VPN desactivada.
+- [TCP Stream sin VPN](captura-sin-vpn-reducido.pcapng) 
+- ![TCP Stream sin VPN](3-get-no-vpn-follow-stream.png): evidencia de la solicitud HTTP y sus encabezados.
+- ![GET Stream sin VPN](1-get-no-vpn-follow.png)
+- ![GET Sin VPN](2-get-no-vpn.png)
+
+### Prueba con VPN
+
+Capturas de tráfico realizadas con la VPN Activada
+
+- [TCP Stream con VPN](captura-con-vpn.pcapng) : captura realizada sobre la interfaz ProTUN.
+- ![TCP Stream sin VPN](4-get-con-vpn-follow-stream.png): evidencia de la solicitud HTTP y sus encabezados.
+
 
